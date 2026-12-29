@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Online Examination Portal</title>
     <link rel="stylesheet" href="/css/style.css">
 </head>
@@ -18,12 +19,6 @@
 </div>
 
 <script src="/js/api.js"></script>
-<script>
-    // If already logged in, skip the landing page entirely.
-    const token = getToken();
-    const role = getRole();
-    if (token && role === "ROLE_ADMIN") window.location.href = "/pages/admin-dashboard.html";
-    else if (token && role === "ROLE_STUDENT") window.location.href = "/pages/student-dashboard.html";
-</script>
+<script src="/js/index.js"></script>
 </body>
 </html>

@@ -14,5 +14,6 @@ public class AnswerRequest {
     private Long questionId;
 
     @NotBlank(message = "Selected option is required")
+    @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]", message = "Select a valid option label")
     private String selectedOption;
 }

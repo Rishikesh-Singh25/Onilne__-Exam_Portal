@@ -9,7 +9,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "answers")
+@Table(name = "answers", uniqueConstraints = @UniqueConstraint(
+        name = "uk_answer_attempt_question", columnNames = {"attempt_id", "question_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

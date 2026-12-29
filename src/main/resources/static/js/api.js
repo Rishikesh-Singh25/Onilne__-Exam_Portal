@@ -4,22 +4,26 @@
  * (2) a 401 from ANY page automatically bounces back to login,
  * instead of each page handling auth failure differently.
  */
-const API_BASE = "http://localhost:8080/api";
+"use strict";
+const API_BASE = "/api";
 
-function getToken() { return localStorage.getItem("token"); }
-function getRole() { return localStorage.getItem("role"); }
-function getName() { return localStorage.getItem("name"); }
-function getUserId() { return localStorage.getItem("userId"); }
+// Do not retain tokens from older releases that used persistent local storage.
+for (const key of ["token", "role", "name", "userId"]) localStorage.removeItem(key);
+
+function getToken() { return sessionStorage.getItem("token"); }
+function getRole() { return sessionStorage.getItem("role"); }
+function getName() { return sessionStorage.getItem("name"); }
+function getUserId() { return sessionStorage.getItem("userId"); }
 
 function setAuth(data) {
-  localStorage.setItem("token", data.token);
-  localStorage.setItem("role", data.role);
-  localStorage.setItem("name", data.name);
-  localStorage.setItem("userId", data.userId);
+  sessionStorage.setItem("token", data.token);
+  sessionStorage.setItem("role", data.role);
+  sessionStorage.setItem("name", data.name);
+  sessionStorage.setItem("userId", data.userId);
 }
 
 function clearAuth() {
-  localStorage.clear();
+  for (const key of ["token", "role", "name", "userId"]) sessionStorage.removeItem(key);
 }
 
 function logout() {
@@ -36,13 +40,15 @@ function requireRole(expectedRole) {
 
   if (!token) {
     window.location.href = "/pages/login.html";
-    return;
+    return false;
   }
   if (role !== expectedRole) {
     window.location.href = role === "ROLE_ADMIN"
       ? "/pages/admin-dashboard.html"
       : "/pages/student-dashboard.html";
+    return false;
   }
+  return true;
 }
 
 /**
@@ -55,12 +61,12 @@ async function apiFetch(path, options = {}) {
   const token = getToken();
   if (token) headers["Authorization"] = "Bearer " + token;
 
-  const res = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+  const res = await fetch(API_BASE + path, Object.assign({ signal: AbortSignal.timeout(20000) }, options, { headers }));
 
   let body = null;
   try { body = await res.json(); } catch (e) { /* empty body, e.g. some 204s */ }
 
-  if (res.status === 401) {
+  if (res.status === 401 && !path.startsWith("/auth/")) {
     clearAuth();
     window.location.href = "/pages/login.html";
     throw new Error("Session expired. Please log in again.");
@@ -86,3 +92,17 @@ function hideAlert(elementId) {
   const el = document.getElementById(elementId);
   if (el) el.style.display = "none";
 }
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+function formatDate(value) {
+  return new Date(value.endsWith("Z") ? value : value + "Z").toLocaleString();
+}
+
+document.addEventListener("click", event => {
+  if (event.target.closest('[data-action="logout"]')) logout();
+});

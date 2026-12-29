@@ -4,8 +4,8 @@ import exam_portal.exam_portal.entity.ExamAttempt;
 import exam_portal.exam_portal.service.ExamTimerService;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /**
  * The single source of truth for "has this attempt run out of time".
@@ -18,9 +18,6 @@ public class ExamTimerServiceImpl implements ExamTimerService {
 
     @Override
     public boolean isTimeExpired(ExamAttempt attempt) {
-        LocalDateTime deadline = attempt.getStartTime()
-                .plusMinutes(attempt.getExam().getDuration());
-
-        return LocalDateTime.now().isAfter(deadline);
+        return !LocalDateTime.now(ZoneOffset.UTC).isBefore(attempt.getDeadline());
     }
 }

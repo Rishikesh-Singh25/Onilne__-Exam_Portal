@@ -9,11 +9,13 @@ import exam_portal.exam_portal.repository.UserRepository;
 import exam_portal.exam_portal.service.AdminResultService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class AdminResultServiceImpl implements AdminResultService {
 
     private final ResultRepository resultRepository;

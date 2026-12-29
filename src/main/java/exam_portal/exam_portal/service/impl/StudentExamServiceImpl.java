@@ -7,17 +7,25 @@ import exam_portal.exam_portal.exception.InvalidExamException;
 import exam_portal.exam_portal.exception.ResourceNotFoundException;
 import exam_portal.exam_portal.repository.*;
 import exam_portal.exam_portal.security.CurrentUserProvider;
+import exam_portal.exam_portal.security.JwtUtil;
 import exam_portal.exam_portal.service.ExamTimerService;
 import exam_portal.exam_portal.service.GradingService;
 import exam_portal.exam_portal.service.StudentExamService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class StudentExamServiceImpl implements StudentExamService {
 
     private final ExamRepository examRepository;
@@ -27,7 +35,8 @@ public class StudentExamServiceImpl implements StudentExamService {
     private final ResultRepository resultRepository;
     private final CurrentUserProvider currentUserProvider;
     private final GradingService gradingService;
-    private final ExamTimerService examTimerService; // PHASE 12: new dependency
+    private final ExamTimerService examTimerService;
+    private final JwtUtil jwtUtil;
 
     @Override
     public List<ExamDetailResponse> getAvailableExams() {
@@ -44,9 +53,13 @@ public class StudentExamServiceImpl implements StudentExamService {
     }
 
     @Override
+    @Transactional
     public StartExamResponse startExam(Long examId) {
         User student = currentUserProvider.getCurrentUser();
-        Exam exam = findPublishedExamOrThrow(examId);
+        Exam exam = examRepository.findLockedById(examId)
+                .filter(e -> e.getStatus() == ExamStatus.PUBLISHED)
+                .orElseThrow(() -> new ResourceNotFoundException("Exam not found or not available"));
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 
         ExamAttempt attempt = examAttemptRepository
                 .findByStudentIdAndExamIdAndStatus(student.getId(), examId, AttemptStatus.IN_PROGRESS)
@@ -54,10 +67,15 @@ public class StudentExamServiceImpl implements StudentExamService {
                         ExamAttempt.builder()
                                 .student(student)
                                 .exam(exam)
-                                .startTime(LocalDateTime.now())
+                                .startTime(now)
+                                .deadline(now.plusMinutes(exam.getDuration()))
                                 .status(AttemptStatus.IN_PROGRESS)
                                 .build()
                 ));
+
+        if (examTimerService.isTimeExpired(attempt)) gradingService.gradeAttempt(attempt);
+        Map<Long, String> savedAnswers = answerRepository.findByAttemptId(attempt.getId()).stream()
+                .collect(Collectors.toMap(a -> a.getQuestion().getId(), Answer::getSelectedOption));
 
         List<QuestionStudentResponse> questions = questionRepository.findByExamId(examId)
                 .stream()
@@ -71,14 +89,21 @@ public class StudentExamServiceImpl implements StudentExamService {
                 .startTime(attempt.getStartTime())
                 .durationInMinutes(exam.getDuration())
                 .questions(questions)
+                .savedAnswers(savedAnswers)
+                .deadline(attempt.getDeadline().toInstant(ZoneOffset.UTC))
+                .serverTime(Instant.now())
+                .completed(attempt.getStatus() == AttemptStatus.COMPLETED)
+                .accessToken(jwtUtil.generateToken(student.getEmail(), student.getRole().name(), student.getId()))
                 .build();
     }
 
     @Override
+    @Transactional
     public void saveAnswer(Long attemptId, AnswerRequest request) {
         User student = currentUserProvider.getCurrentUser();
 
-        ExamAttempt attempt = examAttemptRepository.findByIdAndStudentId(attemptId, student.getId())
+        ExamAttempt attempt = examAttemptRepository.findLockedById(attemptId)
+                .filter(a -> a.getStudent().getId().equals(student.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Attempt not found with id: " + attemptId));
 
         if (attempt.getStatus() == AttemptStatus.COMPLETED) {
@@ -86,10 +111,7 @@ public class StudentExamServiceImpl implements StudentExamService {
                     "This exam attempt has already been submitted; answers can no longer be changed");
         }
 
-        // PHASE 12: reject new/changed answers once time is up. We don't
-        // auto-grade here — that only happens when submit() is called,
-        // which the frontend's countdown timer will trigger automatically
-        // client-side, with this check as the authoritative backstop.
+        // The expiry worker grades saved answers independently of browser connectivity.
         if (examTimerService.isTimeExpired(attempt)) {
             throw new ExamAlreadySubmittedException(
                     "Time is up for this exam attempt; no further answers can be saved. Please submit.");
@@ -105,26 +127,24 @@ public class StudentExamServiceImpl implements StudentExamService {
         Answer answer = answerRepository.findByAttemptIdAndQuestionId(attemptId, request.getQuestionId())
                 .orElseGet(() -> Answer.builder().attempt(attempt).question(question).build());
 
-        answer.setSelectedOption(request.getSelectedOption().toUpperCase());
+        String selected = request.getSelectedOption().toUpperCase(Locale.ROOT);
+        if (question.getOptions().stream().noneMatch(o -> o.getOptionLabel().equals(selected))) {
+            throw new InvalidExamException("Selected option does not belong to this question");
+        }
+        answer.setSelectedOption(selected);
         answerRepository.save(answer);
     }
 
     @Override
+    @Transactional
     public ResultResponse submitExam(Long attemptId) {
         User student = currentUserProvider.getCurrentUser();
 
-        ExamAttempt attempt = examAttemptRepository.findByIdAndStudentId(attemptId, student.getId())
+        ExamAttempt attempt = examAttemptRepository.findLockedById(attemptId)
+                .filter(a -> a.getStudent().getId().equals(student.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Attempt not found with id: " + attemptId));
 
-        if (attempt.getStatus() == AttemptStatus.COMPLETED) {
-            throw new ExamAlreadySubmittedException("This exam attempt has already been submitted");
-        }
-
-        // PHASE 12: submit is allowed whether time expired or not —
-        // grading proceeds either way, using whatever answers were
-        // saved before time ran out. This satisfies Section 11's
-        // "automatically treat the attempt as submitted" requirement
-        // without needing a background scheduler.
+        // Submission is idempotent; retries and the expiry worker return the same result.
         Result result = gradingService.gradeAttempt(attempt);
         return toResultResponse(result, attempt.getExam().getTitle());
     }

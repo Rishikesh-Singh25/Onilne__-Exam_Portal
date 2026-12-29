@@ -11,27 +11,35 @@ import exam_portal.exam_portal.exception.ResourceNotFoundException;
 import exam_portal.exam_portal.repository.ExamRepository;
 import exam_portal.exam_portal.repository.QuestionRepository;
 import exam_portal.exam_portal.service.QuestionService;
+import exam_portal.exam_portal.service.ExamEditPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import java.util.Locale;
 
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class QuestionServiceImpl implements QuestionService {
 
     private final QuestionRepository questionRepository;
     private final ExamRepository examRepository;
+    private final ExamEditPolicy editPolicy;
 
     @Override
     public QuestionResponse addQuestion(Long examId, QuestionRequest request) {
-        Exam exam = examRepository.findById(examId)
-                .orElseThrow(() -> new ResourceNotFoundException("Exam not found with id: " + examId));
+        Exam exam = lockEditableExam(examId);
+        if (questionRepository.countByExamId(examId) >= 500) {
+            throw new InvalidExamException("An exam can contain at most 500 questions");
+        }
 
         Question question = Question.builder()
                 .questionText(request.getQuestionText())
                 .marks(request.getMarks())
-                .correctOption(request.getCorrectOption().toUpperCase())
+                .correctOption(request.getCorrectOption().toUpperCase(Locale.ROOT))
                 .exam(exam)
                 .build();
 
@@ -56,11 +64,12 @@ public class QuestionServiceImpl implements QuestionService {
 
     @Override
     public QuestionResponse updateQuestion(Long questionId, QuestionRequest request) {
+        lockEditableExam(findExamId(questionId));
         Question question = findQuestionOrThrow(questionId);
 
         question.setQuestionText(request.getQuestionText());
         question.setMarks(request.getMarks());
-        question.setCorrectOption(request.getCorrectOption().toUpperCase());
+        question.setCorrectOption(request.getCorrectOption().toUpperCase(Locale.ROOT));
 
         // Mutate the EXISTING collection so Hibernate's orphanRemoval
         // correctly deletes the old option rows — do not reassign
@@ -76,6 +85,7 @@ public class QuestionServiceImpl implements QuestionService {
 
     @Override
     public void deleteQuestion(Long questionId) {
+        lockEditableExam(findExamId(questionId));
         Question question = findQuestionOrThrow(questionId);
         Long examId = question.getExam().getId();
 
@@ -85,12 +95,24 @@ public class QuestionServiceImpl implements QuestionService {
 
     // ---- helpers ----
 
+    private Long findExamId(Long questionId) {
+        return questionRepository.findExamIdById(questionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Question not found with id: " + questionId));
+    }
+
+    private Exam lockEditableExam(Long examId) {
+        Exam exam = examRepository.findLockedById(examId)
+                .orElseThrow(() -> new ResourceNotFoundException("Exam not found with id: " + examId));
+        editPolicy.requireEditable(exam);
+        return exam;
+    }
+
     /** Builds Option entities from the request's plain string list,
      *  assigning labels A, B, C, D... by position, and validates
      *  that correctOption actually matches one of them. */
     private void attachOptions(Question question, QuestionRequest request) {
         List<String> optionTexts = request.getOptions();
-        String correctOption = request.getCorrectOption().toUpperCase();
+        String correctOption = request.getCorrectOption().toUpperCase(Locale.ROOT);
 
         boolean correctOptionMatched = false;
 

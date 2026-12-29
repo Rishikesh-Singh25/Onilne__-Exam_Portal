@@ -20,16 +20,19 @@ import java.util.List;
 public class QuestionRequest {
 
     @NotBlank(message = "Question text is required")
+    @Size(max = 1000)
     private String questionText;
 
     @NotNull(message = "Marks is required")
     @Min(value = 1, message = "Marks must be at least 1")
+    @jakarta.validation.constraints.Max(10000)
     private Integer marks;
 
     @NotBlank(message = "Correct option is required")
+    @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]")
     private String correctOption;
 
     @NotNull(message = "Options are required")
-    @Size(min = 2, message = "At least 2 options are required")
-    private List<String> options;
+    @Size(min = 2, max = 26, message = "Provide between 2 and 26 options")
+    private List<@NotBlank @Size(max = 500) String> options;
 }

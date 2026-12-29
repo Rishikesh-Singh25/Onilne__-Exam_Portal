@@ -13,6 +13,7 @@ import lombok.Setter;
 public class ExamRequest {
 
     @NotBlank(message = "Title is required")
+    @Size(max = 255)
     private String title;
 
     @Size(max = 1000, message = "Description must not exceed 1000 characters")
@@ -20,6 +21,7 @@ public class ExamRequest {
 
     @NotNull(message = "Duration is required")
     @Min(value = 1, message = "Duration must be at least 1 minute")
+    @jakarta.validation.constraints.Max(1440)
     private Integer duration;
 
     @NotNull(message = "Passing marks is required")

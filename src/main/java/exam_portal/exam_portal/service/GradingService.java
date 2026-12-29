@@ -10,4 +10,6 @@ public interface GradingService {
      * saves the Result, and marks the attempt COMPLETED.
      */
     Result gradeAttempt(ExamAttempt attempt);
+
+    void gradeExpiredAttempt(Long attemptId);
 }

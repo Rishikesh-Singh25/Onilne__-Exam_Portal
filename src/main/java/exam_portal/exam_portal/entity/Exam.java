@@ -56,7 +56,7 @@ public class Exam {
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
         if (this.status == null) {
             this.status = ExamStatus.DRAFT;
         }

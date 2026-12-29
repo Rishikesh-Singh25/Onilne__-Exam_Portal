@@ -10,3 +10,25 @@ public class ExamPortalApplication {
 		SpringApplication.run(ExamPortalApplication.class, args);
 	}
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+//http://localhost:8080/pages/login.html

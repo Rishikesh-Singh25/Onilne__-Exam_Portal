@@ -36,6 +36,9 @@ public class ExamAttempt {
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;
 
+    @Column(nullable = false)
+    private LocalDateTime deadline;
+
     @Column(name = "submit_time")
     private LocalDateTime submitTime;
 

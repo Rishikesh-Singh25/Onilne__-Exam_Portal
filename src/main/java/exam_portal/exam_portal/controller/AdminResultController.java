@@ -11,8 +11,7 @@ import java.util.List;
 
 /**
  * All three paths already fall under /api/admin/**, so
- * SecurityConfig's ROLE_ADMIN rule from Phase 6 covers them
- * with no changes needed there.
+ * SecurityConfig's ROLE_ADMIN rule covers them
  */
 @RestController
 @RequestMapping("/api/admin")

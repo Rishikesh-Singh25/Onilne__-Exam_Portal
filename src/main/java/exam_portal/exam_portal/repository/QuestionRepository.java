@@ -2,6 +2,8 @@ package exam_portal.exam_portal.repository;
 
 import exam_portal.exam_portal.entity.Question;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import java.util.Optional;
 
 import java.util.List;
 
@@ -13,4 +15,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     List<Question> findByExamId(Long examId);
 
     long countByExamId(Long examId);
+
+    @Query("select q.exam.id from Question q where q.id = :id")
+    Optional<Long> findExamIdById(Long id);
 }

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin Dashboard</title>
     <link rel="stylesheet" href="../css/style.css">
 </head>
@@ -10,7 +11,7 @@
     <a href="admin-dashboard.html" class="brand">Exam Portal — Admin</a>
     <div class="nav-links">
         <span class="text-muted" id="welcomeText"></span>
-        <button class="btn small secondary" onclick="logout()">Logout</button>
+        <button class="btn small secondary" data-action="logout">Logout</button>
     </div>
 </div>
 
@@ -28,34 +29,6 @@
 </div>
 
 <script src="../js/api.js"></script>
-<script>
-    requireRole("ROLE_ADMIN");
-    document.getElementById("welcomeText").textContent = "Hi, " + getName();
-
-    async function loadStats() {
-      const statsCard = document.getElementById("statsCard");
-      try {
-        const examsRes = await apiFetch("/admin/exams");
-        const resultsRes = await apiFetch("/admin/results");
-
-        const exams = examsRes.data;
-        const results = resultsRes.data;
-        const published = exams.filter(e => e.status === "PUBLISHED").length;
-
-        statsCard.innerHTML = `
-          <h2>Overview</h2>
-          <table>
-            <tr><td>Total Exams Created</td><td><strong>${exams.length}</strong></td></tr>
-            <tr><td>Published Exams</td><td><strong>${published}</strong></td></tr>
-            <tr><td>Total Attempts Graded</td><td><strong>${results.length}</strong></td></tr>
-          </table>
-        `;
-      } catch (err) {
-        statsCard.innerHTML = '<div class="alert error">' + err.message + '</div>';
-      }
-    }
-
-    loadStats();
-</script>
+<script src="../js/dashboard.js"></script>
 </body>
 </html>

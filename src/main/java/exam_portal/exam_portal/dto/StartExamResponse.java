@@ -8,6 +8,8 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.time.Instant;
 
 /** Returned by POST /api/student/exams/{examId}/start */
 @Getter
@@ -23,4 +25,9 @@ public class StartExamResponse {
     private LocalDateTime startTime;
     private Integer durationInMinutes;
     private List<QuestionStudentResponse> questions;
+    private Map<Long, String> savedAnswers;
+    private Instant deadline;
+    private Instant serverTime;
+    private boolean completed;
+    private String accessToken;
 }

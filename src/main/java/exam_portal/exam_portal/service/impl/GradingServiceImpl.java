@@ -6,11 +6,14 @@ import exam_portal.exam_portal.repository.ExamAttemptRepository;
 import exam_portal.exam_portal.repository.QuestionRepository;
 import exam_portal.exam_portal.repository.ResultRepository;
 import exam_portal.exam_portal.service.GradingService;
+import exam_portal.exam_portal.service.ExamTimerService;
+import exam_portal.exam_portal.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -23,6 +26,21 @@ public class GradingServiceImpl implements GradingService {
     private final AnswerRepository answerRepository;
     private final ResultRepository resultRepository;
     private final ExamAttemptRepository examAttemptRepository;
+    private final ExamTimerService timerService;
+
+    @Override
+    @Transactional
+    public void gradeExpiredAttempt(Long attemptId) {
+        ExamAttempt attempt = lockAttempt(attemptId);
+        if (attempt.getStatus() == AttemptStatus.IN_PROGRESS && timerService.isTimeExpired(attempt)) {
+            gradeAttempt(attempt);
+        }
+    }
+
+    private ExamAttempt lockAttempt(Long id) {
+        return examAttemptRepository.findLockedById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Attempt not found"));
+    }
 
     /**
      * @Transactional matters here: this method writes to Answer,
@@ -33,6 +51,11 @@ public class GradingServiceImpl implements GradingService {
     @Override
     @Transactional
     public Result gradeAttempt(ExamAttempt attempt) {
+        attempt = lockAttempt(attempt.getId());
+        if (attempt.getStatus() == AttemptStatus.COMPLETED) {
+            return resultRepository.findByAttemptId(attempt.getId())
+                    .orElseThrow(() -> new IllegalStateException("Completed attempt has no result"));
+        }
         Exam exam = attempt.getExam();
 
         List<Question> questions = questionRepository.findByExamId(exam.getId());
@@ -92,7 +115,8 @@ public class GradingServiceImpl implements GradingService {
         Result savedResult = resultRepository.save(result);
 
         attempt.setScore(marksObtained);
-        attempt.setSubmitTime(LocalDateTime.now());
+        attempt.setSubmitTime(timerService.isTimeExpired(attempt)
+                ? attempt.getDeadline() : LocalDateTime.now(ZoneOffset.UTC));
         attempt.setStatus(AttemptStatus.COMPLETED);
         examAttemptRepository.save(attempt);
 
